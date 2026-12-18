@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tischtennis Turnier-Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white !important; color: black !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
+
+    <!-- Header mit Vollbild, Drive-Sync, Export/Import -->
+    <header class="bg-slate-800 border-b border-slate-700 p-4 no-print shadow-md">
+        <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4">
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold flex items-center gap-2">
+                    🏓 <span class="text-emerald-400">Tischtennis All-in-One Manager</span>
+                </h1>
+                <div id="drive-sync-status" class="text-xs text-slate-400 mt-0.5">Drive-Sync: Bereit</div>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+                <button type="button" onclick="syncNow()" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-3 py-2 rounded-lg text-xs shadow flex items-center gap-1 cursor-pointer" title="Jetzt mit Google Drive synchronisieren">
+                    ↻ Sync
+                </button>
+                <button type="button" onclick="openDriveDialog()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg font-medium text-xs shadow flex items-center gap-1 cursor-pointer" title="Drive-URL & Token">
+                    ⚙ Drive
+                </button>
+                <button type="button" onclick="toggleFullScreen()" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-3 py-2 rounded-lg text-xs shadow flex items-center gap-1 cursor-pointer" title="In den Vollbildmodus schalten">
+                    📺 Vollbild
+                </button>
+                <button type="button" onclick="exportTournament()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg font-medium text-xs shadow flex items-center gap-1 cursor-pointer" title="Turnierstand teilen (für WhatsApp)">
+                    💾 Exportieren
+                </button>
+                <label class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg font-medium text-xs shadow flex items-center gap-1 cursor-pointer" title="Gespeichertes Turnier laden">
+                    📂 Importieren <input type="file" id="import-file" accept=".json" class="hidden" onchange="importTournament(event)">
+                </label>
+                <button type="button" onclick="window.print()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg font-medium text-xs shadow flex items-center gap-1 cursor-pointer">
+                    🖨️ Drucken
+                </button>
+                <button type="button" onclick="if(confirm('Wirklich alles zurücksetzen?')) { localStorage.removeItem('tt_tournament_v11'); location.reload(); }" class="bg-rose-600 hover:bg-rose-500 text-white px-3 py-2 rounded-lg font-medium text-xs cursor-pointer">
+                    ⚠️ Reset
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-4 sm:p-6 space-y-8">
+
+        <!-- Setup Schritt 1: Teilnehmer & Konfiguration -->
+        <div id="setup-section" class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl no-print space-y-6">
+            <h2 class="text-lg font-semibold text-emerald-400">1. Turnier-Konfiguration & Teilnehmer</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                    <label class="block text-sm font-medium mb-2 text-slate-300">Teilnehmer (Ein Name pro Zeile):</label>
+                    <textarea id="player-input" rows="8" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none">Max Mustermann
+Anna Schmidt
+Jan Becker
+Lisa Wagner
+Tom Müller
+Sarah Koch</textarea>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-2 text-slate-300">Anzahl Gruppen:</label>
+                        <input type="number" id="group-count" min="1" max="8" value="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-2 text-slate-300">Wer kommt weiter (Vorrunde):</label>
+                        <select id="advancement-input" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                            <option value="1">Nur Gruppenerste (Platz 1)</option>
+                            <option value="2" selected>Gruppenerste & Zweite (Platz 1 & 2)</option>
+                            <option value="3">Erste, Zweite + beste Dritte</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-2 text-slate-300">Modus (Gewinnsätze):</label>
+                        <select id="winning-sets-input" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                            <option value="2">Best of 3 (2 Gewinnsätze)</option>
+                            <option value="3" selected>Best of 5 (3 Gewinnsätze)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-2 text-slate-300">Verfügbare Tische:</label>
+                        <input type="number" id="table-count" min="1" max="10" value="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-slate-100 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="flex flex-col justify-end">
+                    <button type="button" id="preview-groups-btn" class="w-full bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-4 px-6 rounded-lg shadow-lg transition transform active:scale-95 text-lg cursor-pointer">
+                        👥 Gruppeneinteilung prüfen & anpassen
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Setup Schritt 2: Gruppen-Editor -->
+        <div id="group-editor-section" class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl no-print" style="display: none;">
+            <h2 class="text-lg font-semibold text-emerald-400 mb-2">2. Gruppeneinteilung bearbeiten</h2>
+            <p class="text-xs text-slate-400 mb-4">Hier können Sie prüfen, wer in welcher Gruppe landet, und die Zuweisung per Dropdown bei Bedarf anpassen.</p>
+            
+            <div id="group-editor-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6"></div>
+
+            <div class="flex gap-4">
+                <button type="button" id="back-to-config-btn" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-4 py-3 rounded-lg font-bold cursor-pointer">Zurück</button>
+                <button type="button" id="generate-schedule-btn" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-3 px-6 rounded-lg shadow-lg text-lg cursor-pointer">
+                    🚀 Gruppeneinteilung speichern & Spielplan generieren
+                </button>
+            </div>
+        </div>
+
+        <!-- Turnier Ansicht -->
+        <div id="tournament-view" style="display: none;" class="space-y-8">
+            
+            <section>
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-bold text-emerald-400">📊 Gruppen-Tabellen</h2>
+                    <button type="button" id="back-btn" class="no-print bg-slate-700 hover:bg-slate-600 text-xs px-3 py-1.5 rounded-lg text-slate-200 cursor-pointer">⚙️ Gruppen & Einstellungen ändern</button>
+                </div>
+                <div id="groups-container" class="grid grid-cols-1 lg:grid-cols-2 gap-6"></div>
+            </section>
+
+            <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl">
+                <h2 class="text-xl font-bold mb-4 text-emerald-400">🗓️ Offizieller Spielplan (Aufgelockert & Rundenbasiert)</h2>
+                <div id="master-schedule-container" class="space-y-3"></div>
+            </section>
+
+            <section class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl">
+                <h2 class="text-xl font-bold mb-4 text-emerald-400">🏆 K.o.-Runde & Platzierungsspiele</h2>
+                <div id="ko-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"></div>
+            </section>
+        </div>
+
+    </main>
+
+    <!-- Drive-Sync Dialog -->
+    <dialog id="drive-dialog" class="bg-slate-900 text-slate-100 border border-slate-700 rounded-2xl p-5 max-w-lg w-[calc(100%-24px)] backdrop:bg-black/70">
+        <h2 class="text-lg font-bold text-emerald-400 mb-3">☁️ Google Drive Sync</h2>
+        <div class="space-y-3 text-sm">
+            <div>
+                <label for="drive-url-input" class="block text-xs text-slate-400 mb-1">Google Apps Script Web-App-URL</label>
+                <input type="url" id="drive-url-input" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2.5 text-slate-100">
+            </div>
+            <div>
+                <label for="drive-token-input" class="block text-xs text-slate-400 mb-1">Token (z. B. eigener Key für das Turnier)</label>
+                <input type="text" id="drive-token-input" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2.5 text-slate-100">
+            </div>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2 mt-5">
+            <button type="button" onclick="closeDriveDialog()" class="bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg text-xs font-bold cursor-pointer">Abbrechen</button>
+            <button type="button" onclick="saveDriveConfigAndSync()" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 px-4 py-2 rounded-lg text-xs font-bold cursor-pointer">Speichern & Sync</button>
+        </div>
+    </dialog>
+
+    <!-- Zähltafel Modal -->
+    <div id="scoreboard-modal" style="display: none;" class="fixed inset-0 bg-slate-950/95 z-50 overflow-y-auto p-2 sm:p-4 items-center justify-center">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-5xl p-3 sm:p-6 shadow-2xl relative flex flex-col my-auto mx-auto">
+            
+            <div class="flex justify-between items-center pb-3 border-b border-slate-800 shrink-0">
+                <div>
+                    <span class="text-xs uppercase tracking-wider text-emerald-400 font-semibold" id="sb-match-info">Spiel</span>
+                    <h3 class="text-sm sm:text-lg font-bold text-slate-100">🏓 Zähltafel</h3>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="swap-btn" class="bg-slate-800 hover:bg-slate-700 text-emerald-400 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-700 cursor-pointer">🔀 Tauschen</button>
+                    <button type="button" id="close-sb-btn" class="text-slate-400 hover:text-white bg-slate-800 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">✕ Schließen</button>
+                </div>
+            </div>
+
+            <div class="my-2 p-2.5 bg-slate-800 rounded-xl border border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="font-medium text-slate-300" id="sb-current-set-label">Satz 1</span>
+                    <span id="sb-deciding-notice" class="bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-bold" style="display:none;">⚠️ Entscheidungssatz (Seitenwechsel bei 5 Pkt.)</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="font-medium text-slate-300">1. Aufschlag:</span>
+                    <button type="button" id="btn-serve-0" class="px-3 py-1 rounded font-bold bg-slate-700 cursor-pointer">Links</button>
+                    <button type="button" id="btn-serve-1" class="px-3 py-1 rounded font-bold bg-slate-700 cursor-pointer">Rechts</button>
+                </div>
+            </div>
+
+            <div style="display: flex; flex-direction: row; width: 100%; gap: 12px;" class="my-3 items-stretch">
+                <div id="left-player-box" style="flex: 1; min-width: 0;" class="bg-slate-800/90 border-2 border-emerald-500/40 rounded-xl p-3 sm:p-5 flex flex-col justify-between text-center shadow-lg relative cursor-pointer hover:border-emerald-400 transition">
+                    <div id="serve-indicator-left" class="absolute top-2 right-2 bg-emerald-500 text-slate-950 font-bold px-2 py-0.5 rounded-full text-[10px]" style="display:none;">🏓</div>
+                    <div>
+                        <h4 id="sb-left-name" class="text-sm sm:text-xl font-extrabold text-emerald-300 truncate">Spieler 1</h4>
+                        <p class="text-xs text-slate-400 uppercase">Sätze: <span id="sb-left-sets" class="text-white font-bold">0</span></p>
+                    </div>
+                    <div class="my-3 sm:my-6 pointer-events-none">
+                        <span id="sb-left-score" class="text-6xl sm:text-9xl font-black text-white">0</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="p1-plus" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-black py-4 sm:py-5 rounded-xl text-2xl sm:text-3xl active:scale-95 shadow cursor-pointer">+</button>
+                        <button type="button" id="p1-minus" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-4 sm:py-5 rounded-xl text-base sm:text-xl active:scale-95 shadow cursor-pointer">-</button>
+                    </div>
+                </div>
+
+                <div id="right-player-box" style="flex: 1; min-width: 0;" class="bg-slate-800/90 border-2 border-indigo-500/40 rounded-xl p-3 sm:p-5 flex flex-col justify-between text-center shadow-lg relative cursor-pointer hover:border-indigo-400 transition">
+                    <div id="serve-indicator-right" class="absolute top-2 right-2 bg-indigo-500 text-white font-bold px-2 py-0.5 rounded-full text-[10px]" style="display:none;">🏓</div>
+                    <div>
+                        <h4 id="sb-right-name" class="text-sm sm:text-xl font-extrabold text-indigo-300 truncate">Spieler 2</h4>
+                        <p class="text-xs text-slate-400 uppercase">Sätze: <span id="sb-right-sets" class="text-white font-bold">0</span></p>
+                    </div>
+                    <div class="my-3 sm:my-6 pointer-events-none">
+                        <span id="sb-right-score" class="text-6xl sm:text-9xl font-black text-white">0</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="p2-plus" class="bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 sm:py-5 rounded-xl text-2xl sm:text-3xl active:scale-95 shadow cursor-pointer">+</button>
+                        <button type="button" id="p2-minus" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-4 sm:py-5 rounded-xl text-base sm:text-xl active:scale-95 shadow cursor-pointer">-</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-800 flex flex-wrap justify-between items-center gap-2 shrink-0">
+                <span id="sb-serve-text" class="text-xs font-bold text-emerald-400 truncate">Aufschlag: -</span>
+                <div class="flex gap-2">
+                    <button type="button" id="reset-set-btn" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-xs cursor-pointer">Satz Reset</button>
+                    <button type="button" id="save-score-btn" class="bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold px-4 py-2 rounded-lg text-xs shadow cursor-pointer">Speichern</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- JavaScript Logik -->
+    <script>
+        const DEFAULT_DRIVE_URL = "https://script.google.com/macros/s/AKfycbwzc-JPEgnOJ-_UYD2CTzO_j_LdM0W6q5Nr8l8Qa4tgXUuePXeLF9szk35b4dA8X1iQ/exec";
+        const DEFAULT_DRIVE_TOKEN = "TISCHTENNIS2026";
+        const DRIVE_CFG_KEY = "tt_drive_cfg_v1";
+        const AUTO_SYNC_DELAY_MS = 1200;
+
+        function loadDriveConfig() {
+            const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+            let saved = {};
+            try { saved = JSON.parse(localStorage.getItem(DRIVE_CFG_KEY) || "{}"); } catch {}
+            const cfg = {
+                url: hashParams.get("url") || saved.url || DEFAULT_DRIVE_URL,
+                token: hashParams.get("token") || saved.token || DEFAULT_DRIVE_TOKEN
+            };
+            localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(cfg));
+            return cfg;
+        }
+
+        let driveConfig = loadDriveConfig();
+        let driveSyncTimer = null;
+        let driveDirty = false;
+        let drivePulling = false;
+        let lastDrivePull = 0;
+
+        function setDriveStatus(msg) {
+            const el = document.getElementById("drive-sync-status");
+            if (el) el.textContent = "Drive-Sync: " + msg;
+        }
+
+        function openDriveDialog() {
+            document.getElementById("drive-url-input").value = driveConfig.url;
+            document.getElementById("drive-token-input").value = driveConfig.token;
+            document.getElementById("drive-dialog").showModal();
+        }
+
+        function closeDriveDialog() {
+            document.getElementById("drive-dialog").close();
+        }
+
+        async function saveDriveConfigAndSync() {
+            driveConfig = {
+                url: document.getElementById("drive-url-input").value.trim(),
+                token: document.getElementById("drive-token-input").value.trim()
+            };
+            localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify(driveConfig));
+            closeDriveDialog();
+            await pullTournamentFromDrive(true);
+        }
+
+        function scheduleDriveSync() {
+            driveDirty = true;
+            setDriveStatus("Änderung lokal · Sync gleich...");
+            if (driveSyncTimer) clearTimeout(driveSyncTimer);
+            driveSyncTimer = setTimeout(() => { pushTournamentToDrive(); }, AUTO_SYNC_DELAY_MS);
+        }
+
+        function flushDriveSync() {
+            if (driveSyncTimer) {
+                clearTimeout(driveSyncTimer);
+                driveSyncTimer = null;
+            }
+            if (driveDirty) pushTournamentToDrive();
+        }
+
+        async function pushTournamentToDrive() {
+            if (!driveConfig.url) return;
+            driveDirty = false;
+            setDriveStatus("Lädt hoch...");
+            try {
+                await fetch(driveConfig.url, {
+                    method: "POST",
+                    mode: "no-cors",
+                    headers: { "Content-Type": "text/plain;charset=utf-8" },
+                    body: JSON.stringify({
+                        token: driveConfig.token,
+                        docKey: "tischtennis_turnier_v11",
+                        tournament: tournamentData
+                    })
+                });
+                setDriveStatus("In Drive gesichert");
+            } catch {
+                driveDirty = true;
+                setDriveStatus("Nur lokal gespeichert");
+            }
+        }
+
+        async function pullTournamentFromDrive(force = false) {
+            if (!driveConfig.url || drivePulling) return;
+            if (!force && driveDirty) return;
+            if (!force && Date.now() - lastDrivePull < 4000) return;
+
+            drivePulling = true;
+            setDriveStatus("Lade von Drive...");
+            try {
+                const sep = driveConfig.url.includes("?") ? "&" : "?";
+                const res = await fetch(`${driveConfig.url}${sep}token=${encodeURIComponent(driveConfig.token)}&docKey=tischtennis_turnier_v11`, { cache: "no-store" });
+                const data = await res.json();
+                lastDrivePull = Date.now();
+                const remote = data.tournament || data.data;
+                if (data.status === "ok" && remote && Array.isArray(remote.groups) && remote.groups.length > 0) {
+                    tournamentData = remote;
+                    localStorage.setItem('tt_tournament_v11', JSON.stringify(tournamentData));
+                    document.getElementById('setup-section').style.display = 'none';
+                    document.getElementById('group-editor-section').style.display = 'none';
+                    document.getElementById('tournament-view').style.display = 'block';
+                    renderTournament();
+                    setDriveStatus("Drive aktuell");
+                } else {
+                    setDriveStatus("Bereit (noch kein Turnier in Drive)");
+                }
+            } catch {
+                setDriveStatus("Offline / Lokal gespeichert");
+            } finally {
+                drivePulling = false;
+            }
+        }
+
+        function syncNow() {
+            if (driveDirty) flushDriveSync();
+            else pullTournamentFromDrive(true);
+        }
+
+        let tournamentData = { players: [], customAssignments: {}, numGroups: 2, tables: 2, winningSets: 3, advancement: 2, groups: [], matches: [], koMatches: {} };
+        let currentActiveMatch = null;
+        let currentMatchState = { 
+            p1Name: '', p2Name: '', 
+            p1Score: 0, p2Score: 0, 
+            p1Sets: 0, p2Sets: 0, 
+            firstServer: 0, 
+            firstServerOfMatch: 0, 
+            swapped: false,
+            sideSwappedInDecidingSet: false 
+        };
+
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('preview-groups-btn').addEventListener('click', showGroupEditor);
+            document.getElementById('back-to-config-btn').addEventListener('click', () => {
+                document.getElementById('group-editor-section').style.display = 'none';
+                document.getElementById('setup-section').style.display = 'block';
+            });
+            document.getElementById('generate-schedule-btn').addEventListener('click', generateTournament);
+            document.getElementById('back-btn').addEventListener('click', backToSetup);
+            document.getElementById('swap-btn').addEventListener('click', swapSides);
+            document.getElementById('close-sb-btn').addEventListener('click', closeScoreboard);
+            document.getElementById('btn-serve-0').addEventListener('click', () => setInitialServer(0));
+            document.getElementById('btn-serve-1').addEventListener('click', () => setInitialServer(1));
+            
+            document.getElementById('left-player-box').addEventListener('click', function(e) {
+                if(e.target.id === 'p1-minus') return;
+                modifyScore('left', 1);
+            });
+            document.getElementById('right-player-box').addEventListener('click', function(e) {
+                if(e.target.id === 'p2-minus') return;
+                modifyScore('right', 1);
+            });
+
+            document.getElementById('p1-plus').addEventListener('click', (e) => { e.stopPropagation(); modifyScore('left', 1); });
+            document.getElementById('p1-minus').addEventListener('click', (e) => { e.stopPropagation(); modifyScore('left', -1); });
+            document.getElementById('p2-plus').addEventListener('click', (e) => { e.stopPropagation(); modifyScore('right', 1); });
+            document.getElementById('p2-minus').addEventListener('click', (e) => { e.stopPropagation(); modifyScore('right', -1); });
+            
+            document.getElementById('reset-set-btn').addEventListener('click', resetCurrentSet);
+            document.getElementById('save-score-btn').addEventListener('click', manualSaveScore);
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') flushDriveSync();
+                else pullTournamentFromDrive(false);
+            });
+            window.addEventListener('pagehide', flushDriveSync);
+
+            let saved = localStorage.getItem('tt_tournament_v11');
+            if(saved) {
+                try {
+                    tournamentData = JSON.parse(saved);
+                    if(tournamentData.groups && tournamentData.groups.length > 0) {
+                        document.getElementById('setup-section').style.display = 'none';
+                        document.getElementById('group-editor-section').style.display = 'none';
+                        document.getElementById('tournament-view').style.display = 'block';
+                        renderTournament();
+                    }
+                } catch(e) { console.error(e); }
+            }
+            pullTournamentFromDrive(true);
+        });
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    alert("Vollbildmodus konnte nicht gestartet werden: " + err.message);
+                });
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        }
+
+        function backToSetup() {
+            document.getElementById('tournament-view').style.display = 'none';
+            document.getElementById('setup-section').style.display = 'block';
+        }
+
+        async function exportTournament() {
+            saveState();
+            let dataStr = JSON.stringify(tournamentData, null, 2);
+            let blob = new Blob([dataStr], { type: "application/json" });
+            let file = new File([blob], "tischtennis_turnier_stand.json", { type: "application/json" });
+
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({
+                        title: 'Tischtennis Turnier-Stand',
+                        text: 'Aktueller Stand des Tischtennis-Turniers',
+                        files: [file]
+                    });
+                    return;
+                } catch (error) {
+                    if (error.name !== 'AbortError') console.log("Share abgebrochen", error);
+                }
+            }
+
+            let dataUri = "data:text/json;charset=utf-8," + encodeURIComponent(dataStr);
+            let downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", dataUri);
+            downloadAnchor.setAttribute("download", "tischtennis_turnier_stand.json");
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+        }
+
+        function importTournament(event) {
+            let file = event.target.files[0];
+            if (!file) return;
+            let reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    let importedData = JSON.parse(e.target.result);
+                    if(importedData && importedData.groups) {
+                        tournamentData = importedData;
+                        saveState();
+                        document.getElementById('setup-section').style.display = 'none';
+                        document.getElementById('group-editor-section').style.display = 'none';
+                        document.getElementById('tournament-view').style.display = 'block';
+                        renderTournament();
+                        alert("Turnierstand erfolgreich importiert!");
+                    } else {
+                        alert("Ungültige Turnier-Datei.");
+                    }
+                } catch(err) {
+                    alert("Fehler beim Lesen der Datei: " + err);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function showGroupEditor() {
+            const rawText = document.getElementById('player-input').value;
+            const players = rawText.split('\n').map(p => p.trim()).filter(p => p.length > 0);
+            const numGroups = parseInt(document.getElementById('group-count').value) || 2;
+
+            if(players.length < 2) { 
+                alert("Bitte geben Sie mindestens 2 Spieler im Textfeld an."); 
+                return; 
+            }
+
+            tournamentData.players = players;
+            tournamentData.numGroups = Math.max(1, Math.min(numGroups, players.length));
+
+            if (!tournamentData.customAssignments) tournamentData.customAssignments = {};
+            players.forEach((p, idx) => {
+                if (tournamentData.customAssignments[p] === undefined || tournamentData.customAssignments[p] >= tournamentData.numGroups) {
+                    tournamentData.customAssignments[p] = idx % tournamentData.numGroups;
+                }
+            });
+
+            const editorContainer = document.getElementById('group-editor-container');
+            editorContainer.innerHTML = '';
+
+            for (let g = 0; g < tournamentData.numGroups; g++) {
+                let groupLetter = String.fromCharCode(65 + g);
+                let html = `<div class="bg-slate-900 p-4 rounded-xl border border-slate-700 space-y-3">
+                    <h3 class="font-bold text-emerald-400 text-sm border-b border-slate-800 pb-1">Gruppe ${groupLetter}</h3>
+                    <div class="space-y-2" id="group-slot-${g}">`;
+
+                players.forEach(p => {
+                    if (tournamentData.customAssignments[p] === g) {
+                        html += getPlayerCardHtml(p, g);
+                    }
+                });
+
+                html += `</div></div>`;
+                editorContainer.innerHTML += html;
+            }
+
+            document.getElementById('setup-section').style.display = 'none';
+            document.getElementById('group-editor-section').style.display = 'block';
+        }
+
+        function getPlayerCardHtml(playerName, currentGroup) {
+            let options = '';
+            for (let g = 0; g < tournamentData.numGroups; g++) {
+                let letter = String.fromCharCode(65 + g);
+                options += `<option value="${g}" ${g === currentGroup ? 'selected' : ''}>Gruppe ${letter}</option>`;
+            }
+
+            return `<div class="bg-slate-800 p-2 rounded-lg border border-slate-700 flex items-center justify-between gap-2 text-xs">
+                <span class="font-medium text-white truncate">${playerName}</span>
+                <select onchange="changePlayerGroup('${playerName.replace(/'/g, "\\'")}', this.value)" class="bg-slate-900 border border-slate-700 rounded p-1 text-slate-200 text-xs focus:outline-none">
+                    ${options}
+                </select>
+            </div>`;
+        }
+
+        function changePlayerGroup(playerName, newGroupIdx) {
+            tournamentData.customAssignments[playerName] = parseInt(newGroupIdx);
+            showGroupEditor();
+        }
+
+        function generateTournament() {
+            const tables = parseInt(document.getElementById('table-count').value) || 2;
+            const winningSets = parseInt(document.getElementById('winning-sets-input').value) || 3;
+            const advancement = parseInt(document.getElementById('advancement-input').value) || 2;
+
+            tournamentData.tables = tables;
+            tournamentData.winningSets = winningSets;
+            tournamentData.advancement = advancement;
+            
+            tournamentData.groups = [];
+            for(let i=0; i<tournamentData.numGroups; i++) {
+                tournamentData.groups.push({ name: `Gruppe ${String.fromCharCode(65 + i)}`, players: [], matches: [] });
+            }
+
+            tournamentData.players.forEach((player) => {
+                let gIdx = tournamentData.customAssignments[player] !== undefined ? tournamentData.customAssignments[player] : 0;
+                if (gIdx >= tournamentData.numGroups) gIdx = 0;
+                tournamentData.groups[gIdx].players.push(player);
+            });
+
+            tournamentData.groups.forEach((group) => {
+                group.matches = [];
+                for(let i=0; i<group.players.length; i++) {
+                    for(let j=i+1; j<group.players.length; j++) {
+                        group.matches.push({ p1: group.players[i], p2: group.players[j], p1Sets: '', p2Sets: '', played: false });
+                    }
+                }
+            });
+
+            initKoMatches();
+            saveState();
+            renderTournament();
+
+            document.getElementById('group-editor-section').style.display = 'none';
+            document.getElementById('tournament-view').style.display = 'block';
+        }
+
+        function initKoMatches() {
+            tournamentData.koMatches = {
+                semi1: { p1: 'Warte auf Vorrunde...', p2: 'Warte auf Vorrunde...', p1Sets: '', p2Sets: '', played: false },
+                semi2: { p1: 'Warte auf Vorrunde...', p2: 'Warte auf Vorrunde...', p1Sets: '', p2Sets: '', played: false },
+                third: { p1: 'Verlierer HF 1', p2: 'Verlierer HF 2', p1Sets: '', p2Sets: '', played: false },
+                final: { p1: 'Sieger HF 1', p2: 'Sieger HF 2', p1Sets: '', p2Sets: '', played: false }
+            };
+        }
+
+        function areAllGroupMatchesPlayed() {
+            if (!tournamentData.groups || tournamentData.groups.length === 0) return false;
+            let allDone = true;
+            tournamentData.groups.forEach(g => {
+                g.matches.forEach(m => {
+                    if (!m.played) allDone = false;
+                });
+            });
+            return allDone;
+        }
+
+        function updateKoPairings() {
+            if (!tournamentData.groups || tournamentData.groups.length < 2) return;
+
+            if (!areAllGroupMatchesPlayed()) {
+                tournamentData.koMatches.semi1.p1 = 'Sieger Gr. A (nach Vorrunde)';
+                tournamentData.koMatches.semi1.p2 = 'Zweiter Gr. B (nach Vorrunde)';
+                tournamentData.koMatches.semi2.p1 = 'Sieger Gr. B (nach Vorrunde)';
+                tournamentData.koMatches.semi2.p2 = 'Zweiter Gr. A (nach Vorrunde)';
+                return;
+            }
+
+            let groupStandings = [];
+
+            tournamentData.groups.forEach((group) => {
+                let stats = {};
+                group.players.forEach(p => { stats[p] = { played: 0, wins: 0, losses: 0, setsWon: 0, setsLost: 0, points: 0 }; });
+
+                group.matches.forEach(m => {
+                    if(m.played && m.p1Sets !== '' && m.p2Sets !== '') {
+                        stats[m.p1].played++; stats[m.p2].played++;
+                        stats[m.p1].setsWon += parseInt(m.p1Sets); stats[m.p1].setsLost += parseInt(m.p2Sets);
+                        stats[m.p2].setsWon += parseInt(m.p2Sets); stats[m.p2].setsLost += parseInt(m.p1Sets);
+                        if(parseInt(m.p1Sets) > parseInt(m.p2Sets)) { stats[m.p1].wins++; stats[m.p1].points += 2; stats[m.p2].losses++; }
+                        else { stats[m.p2].wins++; stats[m.p2].points += 2; stats[m.p1].losses++; }
+                    }
+                });
+
+                let sorted = [...group.players].sort((a,b) => {
+                    if(stats[b].points !== stats[a].points) return stats[b].points - stats[a].points;
+                    return (stats[b].setsWon - stats[b].setsLost) - (stats[a].setsWon - stats[a].setsLost);
+                });
+
+                groupStandings.push(sorted);
+            });
+
+            if (groupStandings.length >= 2) {
+                if (groupStandings[0][0]) tournamentData.koMatches.semi1.p1 = groupStandings[0][0];
+                if (groupStandings[1][1]) tournamentData.koMatches.semi1.p2 = groupStandings[1][1];
+
+                if (groupStandings[1][0]) tournamentData.koMatches.semi2.p1 = groupStandings[1][0];
+                if (groupStandings[0][1]) tournamentData.koMatches.semi2.p2 = groupStandings[0][1];
+            }
+        }
+
+        function renderTournament() {
+            updateKoPairings();
+
+            const container = document.getElementById('groups-container');
+            if(!container) return;
+            container.innerHTML = '';
+
+            tournamentData.groups.forEach((group, gIdx) => {
+                let stats = {};
+                group.players.forEach(p => { stats[p] = { played: 0, wins: 0, losses: 0, setsWon: 0, setsLost: 0, points: 0 }; });
+
+                group.matches.forEach(m => {
+                    if(m.played && m.p1Sets !== '' && m.p2Sets !== '') {
+                        stats[m.p1].played++; stats[m.p2].played++;
+                        stats[m.p1].setsWon += parseInt(m.p1Sets); stats[m.p1].setsLost += parseInt(m.p2Sets);
+                        stats[m.p2].setsWon += parseInt(m.p2Sets); stats[m.p2].setsLost += parseInt(m.p1Sets);
+                        if(parseInt(m.p1Sets) > parseInt(m.p2Sets)) { stats[m.p1].wins++; stats[m.p1].points += 2; stats[m.p2].losses++; }
+                        else { stats[m.p2].wins++; stats[m.p2].points += 2; stats[m.p1].losses++; }
+                    }
+                });
+
+                let sortedPlayers = [...group.players].sort((a,b) => {
+                    if(stats[b].points !== stats[a].points) return stats[b].points - stats[a].points;
+                    return (stats[b].setsWon - stats[b].setsLost) - (stats[a].setsWon - stats[a].setsLost);
+                });
+
+                let html = `<div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-xl space-y-3">
+                    <h3 class="font-bold text-base text-emerald-400 border-b border-slate-700 pb-2">${group.name}</h3>
+                    <div class="overflow-x-auto"><table class="w-full text-xs text-left text-slate-300">
+                        <thead class="bg-slate-900 text-slate-400 uppercase"><tr><th class="p-1.5">Name</th><th class="p-1.5 text-center">Sp</th><th class="p-1.5 text-center">S:G</th><th class="p-1.5 text-center">Sätze</th><th class="p-1.5 text-center">Pkt</th></tr></thead>
+                        <tbody class="divide-y divide-slate-700">`;
+
+                sortedPlayers.forEach((p, rank) => {
+                    let advLimit = tournamentData.advancement;
+                    let isAdvancing = rank < advLimit;
+                    html += `<tr class="${isAdvancing ? 'bg-emerald-950/20' : ''}"><td class="p-1.5 font-medium text-white">${rank+1}. ${p}</td><td class="p-1.5 text-center">${stats[p].played}</td><td class="p-1.5 text-center">${stats[p].wins}:${stats[p].losses}</td><td class="p-1.5 text-center">${stats[p].setsWon}:${stats[p].setsLost}</td><td class="p-1.5 text-center font-bold text-emerald-400">${stats[p].points}</td></tr>`;
+                });
+
+                html += `</tbody></table></div></div>`;
+                container.innerHTML += html;
+            });
+
+            renderMasterSchedule();
+            renderKoSection();
+        }
+
+        function renderMasterSchedule() {
+            const scheduleContainer = document.getElementById('master-schedule-container');
+            if(!scheduleContainer) return;
+            scheduleContainer.innerHTML = '';
+
+            let maxMatchesPerGroup = Math.max(...tournamentData.groups.map(g => g.matches.length));
+            let rounds = [];
+            for (let r = 0; r < maxMatchesPerGroup; r++) {
+                let roundMatches = [];
+                tournamentData.groups.forEach((group, gIdx) => {
+                    if (group.matches[r]) {
+                        roundMatches.push({ ...group.matches[r], gIdx: gIdx, mIdx: r, groupName: group.name });
+                    }
+                });
+                rounds.push(roundMatches);
+            }
+
+            let html = '';
+            rounds.forEach((round, rIdx) => {
+                html += `<div class="mb-4"><h3 class="text-xs font-bold uppercase text-slate-400 mb-2 border-b border-slate-700 pb-1">Runde ${rIdx + 1}</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-2">`;
+                
+                round.forEach(m => {
+                    html += `<div class="bg-slate-900 p-2.5 rounded-lg border border-slate-700/60 flex items-center justify-between gap-2 text-xs">
+                        <div class="truncate flex-1">
+                            <span class="text-emerald-400 font-semibold mr-1">[${m.groupName}]</span> 
+                            <span>${m.p1}</span> vs <span>${m.p2}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="bg-slate-800 px-2 py-0.5 rounded font-mono font-bold">${m.played ? m.p1Sets + ':' + m.p2Sets : '-:-'}</span>
+                            <button type="button" onclick="openScoreboard('group', ${m.gIdx}, ${m.mIdx})" class="no-print bg-emerald-600 hover:bg-emerald-500 text-slate-950 px-2 py-1 rounded cursor-pointer font-bold">🏓</button>
+                        </div>
+                    </div>`;
+                });
+
+                html += `</div></div>`;
+            });
+
+            scheduleContainer.innerHTML = html;
+        }
+
+        function renderKoSection() {
+            const ko = tournamentData.koMatches;
+            const koContainer = document.getElementById('ko-container');
+            if(!koContainer) return;
+            
+            koContainer.innerHTML = `
+                <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 text-xs">
+                    <h4 class="font-bold text-emerald-400 uppercase mb-2">Halbfinale 1</h4>
+                    <div class="flex justify-between mb-1 truncate"><span>${ko.semi1.p1}</span><b>${ko.semi1.played ? ko.semi1.p1Sets : '-'}</b></div>
+                    <div class="flex justify-between mb-2 truncate"><span>${ko.semi1.p2}</span><b>${ko.semi1.played ? ko.semi1.p2Sets : '-'}</b></div>
+                    <button type="button" data-type="ko" data-midx="semi1" class="ko-match-btn no-print w-full bg-emerald-600 text-slate-950 py-1.5 rounded font-bold cursor-pointer">🏓 Zählen</button>
+                </div>
+                <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 text-xs">
+                    <h4 class="font-bold text-emerald-400 uppercase mb-2">Halbfinale 2</h4>
+                    <div class="flex justify-between mb-1 truncate"><span>${ko.semi2.p1}</span><b>${ko.semi2.played ? ko.semi2.p1Sets : '-'}</b></div>
+                    <div class="flex justify-between mb-2 truncate"><span>${ko.semi2.p2}</span><b>${ko.semi2.played ? ko.semi2.p2Sets : '-'}</b></div>
+                    <button type="button" data-type="ko" data-midx="semi2" class="ko-match-btn no-print w-full bg-emerald-600 text-slate-950 py-1.5 rounded font-bold cursor-pointer">🏓 Zählen</button>
+                </div>
+                <div class="bg-slate-900 p-3 rounded-xl border border-amber-500/40 text-xs">
+                    <h4 class="font-bold text-amber-400 uppercase mb-2">🥉 Spiel um Platz 3</h4>
+                    <div class="flex justify-between mb-1 truncate"><span>${ko.third.p1}</span><b>${ko.third.played ? ko.third.p1Sets : '-'}</b></div>
+                    <div class="flex justify-between mb-2 truncate"><span>${ko.third.p2}</span><b>${ko.third.played ? ko.third.p2Sets : '-'}</b></div>
+                    <button type="button" data-type="ko" data-midx="third" class="ko-match-btn no-print w-full bg-amber-600 hover:bg-amber-500 text-slate-950 py-1.5 rounded font-bold cursor-pointer">🏓 Zählen</button>
+                </div>
+                <div class="bg-slate-900 p-3 rounded-xl border border-emerald-500/40 text-xs">
+                    <h4 class="font-bold text-emerald-400 uppercase mb-2">🥇 Finale</h4>
+                    <div class="flex justify-between mb-1 truncate"><span>${ko.final.p1}</span><b>${ko.final.played ? ko.final.p1Sets : '-'}</b></div>
+                    <div class="flex justify-between mb-2 truncate"><span>${ko.final.p2}</span><b>${ko.final.played ? ko.final.p2Sets : '-'}</b></div>
+                    <button type="button" data-type="ko" data-midx="final" class="ko-match-btn no-print w-full bg-emerald-600 text-slate-950 py-1.5 rounded font-bold cursor-pointer">🏓 Zählen</button>
+                </div>`;
+
+            document.querySelectorAll('.ko-match-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    openScoreboard(this.dataset.type, 0, this.dataset.midx);
+                });
+            });
+        }
+
+        function openScoreboard(type, gIdx, mIdx) {
+            currentActiveMatch = { type, gIdx, mIdx };
+            let match = type === 'group' ? tournamentData.groups[gIdx].matches[mIdx] : tournamentData.koMatches[mIdx];
+            
+            if (type === 'ko' && (match.p1.includes('Warte') || match.p1.includes('Sieger Gr.') || match.p2.includes('Verlierer') || match.p2.includes('Sieger'))) {
+                if (mIdx === 'semi1' || mIdx === 'semi2') {
+                    alert("Bitte spielen Sie erst die Vorrunde vollständig zu Ende, damit die Halbfinal-Teilnehmer feststehen!");
+                    return;
+                }
+                if ((mIdx === 'final' || mIdx === 'third') && (match.p1.includes('Verlierer') || match.p1.includes('Sieger') || match.p2.includes('Verlierer') || match.p2.includes('Sieger'))) {
+                    alert("Bitte spielen Sie erst die Halbfinals vollständig zu Ende!");
+                    return;
+                }
+            }
+
+            document.getElementById('sb-match-info').innerText = type === 'group' ? tournamentData.groups[gIdx].name : 'K.o.-Runde';
+
+            currentMatchState = {
+                p1Name: match.p1, p2Name: match.p2, p1Score: 0, p2Score: 0,
+                p1Sets: match.p1Sets !== '' ? parseInt(match.p1Sets) : 0,
+                p2Sets: match.p2Sets !== '' ? parseInt(match.p2Sets) : 0,
+                firstServer: 0, firstServerOfMatch: 0, swapped: false, sideSwappedInDecidingSet: false
+            };
+            updateScoreboardUI();
+            document.getElementById('scoreboard-modal').style.display = 'flex';
+        }
+
+        function closeScoreboard() { document.getElementById('scoreboard-modal').style.display = 'none'; }
+        function swapSides() { currentMatchState.swapped = !currentMatchState.swapped; updateScoreboardUI(); }
+        
+        function setInitialServer(sideIdx) {
+            let serverPlayer = sideIdx === 0 ? (currentMatchState.swapped ? 1 : 0) : (currentMatchState.swapped ? 0 : 1);
+            currentMatchState.firstServer = serverPlayer;
+            if((currentMatchState.p1Sets + currentMatchState.p2Sets) === 0) {
+                currentMatchState.firstServerOfMatch = serverPlayer;
+            }
+            updateScoreboardUI();
+        }
+
+        function modifyScore(side, delta) {
+            let isP1 = currentMatchState.swapped ? (side === 'right') : (side === 'left');
+            if(isP1) currentMatchState.p1Score = Math.max(0, currentMatchState.p1Score + delta);
+            else currentMatchState.p2Score = Math.max(0, currentMatchState.p2Score + delta);
+
+            checkDecidingSetSideSwap();
+            checkSetWin();
+            updateScoreboardUI();
+        }
+
+        function checkDecidingSetSideSwap() {
+            let totalSets = tournamentData.winningSets * 2 - 1; 
+            let currentSetNumber = currentMatchState.p1Sets + currentMatchState.p2Sets + 1;
+            let isDecidingSet = (currentSetNumber === totalSets);
+
+            if (isDecidingSet && !currentMatchState.sideSwappedInDecidingSet) {
+                if (currentMatchState.p1Score >= 5 || currentMatchState.p2Score >= 5) {
+                    currentMatchState.sideSwappedInDecidingSet = true;
+                    currentMatchState.swapped = !currentMatchState.swapped; 
+                    alert(`🏓 Entscheidungssatz: 5 Punkte erreicht! Seitenwechsel.`);
+                }
+            }
+        }
+
+        function checkSetWin() {
+            let s1 = currentMatchState.p1Score, s2 = currentMatchState.p2Score;
+            if ((s1 >= 11 || s2 >= 11) && Math.abs(s1 - s2) >= 2) {
+                if (s1 > s2) currentMatchState.p1Sets++; else currentMatchState.p2Sets++;
+                
+                if (currentMatchState.p1Sets >= tournamentData.winningSets || currentMatchState.p2Sets >= tournamentData.winningSets) {
+                    alert(`🏆 Match beendet! Sieger: ${currentMatchState.p1Sets > currentMatchState.p2Sets ? currentMatchState.p1Name : currentMatchState.p2Name}`);
+                    saveAndCloseScoreboard();
+                    return;
+                } else {
+                    let setWinner = s1 > s2 ? currentMatchState.p1Name : currentMatchState.p2Name;
+                    alert(`🎉 Satzgewinn für ${setWinner} (${s1}:${s2})! Seitenwechsel.`);
+                    
+                    currentMatchState.p1Score = 0;
+                    currentMatchState.p2Score = 0;
+                    currentMatchState.swapped = !currentMatchState.swapped;
+                    currentMatchState.sideSwappedInDecidingSet = false;
+
+                    let totalSetsPlayed = currentMatchState.p1Sets + currentMatchState.p2Sets;
+                    currentMatchState.firstServer = (currentMatchState.firstServerOfMatch + totalSetsPlayed) % 2;
+                }
+            }
+        }
+
+        function resetCurrentSet() { 
+            currentMatchState.p1Score = 0; 
+            currentMatchState.p2Score = 0; 
+            currentMatchState.sideSwappedInDecidingSet = false;
+            updateScoreboardUI(); 
+        }
+
+        function updateScoreboardUI() {
+            let totalSets = tournamentData.winningSets * 2 - 1;
+            let currentSetNumber = currentMatchState.p1Sets + currentMatchState.p2Sets + 1;
+            let isDecidingSet = (currentSetNumber === totalSets);
+
+            document.getElementById('sb-current-set-label').innerText = `Satz ${currentSetNumber} (von max. ${totalSets})`;
+            document.getElementById('sb-deciding-notice').style.display = isDecidingSet ? 'inline-block' : 'none';
+
+            let leftName = currentMatchState.swapped ? currentMatchState.p2Name : currentMatchState.p1Name;
+            let rightName = currentMatchState.swapped ? currentMatchState.p1Name : currentMatchState.p2Name;
+            let leftScore = currentMatchState.swapped ? currentMatchState.p2Score : currentMatchState.p1Score;
+            let rightScore = currentMatchState.swapped ? currentMatchState.p1Score : currentMatchState.p2Score;
+            let leftSets = currentMatchState.swapped ? currentMatchState.p2Sets : currentMatchState.p1Sets;
+            let rightSets = currentMatchState.swapped ? currentMatchState.p1Sets : currentMatchState.p2Sets;
+
+            document.getElementById('sb-left-name').innerText = leftName;
+            document.getElementById('sb-right-name').innerText = rightName;
+            document.getElementById('sb-left-score').innerText = leftScore;
+            document.getElementById('sb-right-score').innerText = rightScore;
+            document.getElementById('sb-left-sets').innerText = leftSets;
+            document.getElementById('sb-right-sets').innerText = rightSets;
+
+            let total = currentMatchState.p1Score + currentMatchState.p2Score;
+            let server = (currentMatchState.p1Score >= 10 && currentMatchState.p2Score >= 10) ? 
+                (currentMatchState.firstServer + (total - 20)) % 2 : 
+                (currentMatchState.firstServer + Math.floor(total / 2)) % 2;
+
+            let leftHasServe = currentMatchState.swapped ? (server === 1) : (server === 0);
+            document.getElementById('serve-indicator-left').style.display = leftHasServe ? 'block' : 'none';
+            document.getElementById('serve-indicator-right').style.display = !leftHasServe ? 'block' : 'none';
+            document.getElementById('sb-serve-text').innerText = `Aufschlag: ${server === 0 ? currentMatchState.p1Name : currentMatchState.p2Name}`;
+
+            let leftInit = currentMatchState.swapped ? (currentMatchState.firstServer === 1) : (currentMatchState.firstServer === 0);
+            document.getElementById('btn-serve-0').className = `px-3 py-1 rounded font-bold ${leftInit ? 'bg-emerald-600 text-slate-950' : 'bg-slate-700 text-slate-300'}`;
+            document.getElementById('btn-serve-1').className = `px-3 py-1 rounded font-bold ${!leftInit ? 'bg-indigo-600 text-white' : 'bg-slate-700 text-slate-300'}`;
+        }
+
+        function manualSaveScore() { saveAndCloseScoreboard(); }
+        function saveAndCloseScoreboard() {
+            let m;
+            if(currentActiveMatch.type === 'group') {
+                m = tournamentData.groups[currentActiveMatch.gIdx].matches[currentActiveMatch.mIdx];
+            } else {
+                m = tournamentData.koMatches[currentActiveMatch.mIdx];
+            }
+            m.p1Sets = currentMatchState.p1Sets; 
+            m.p2Sets = currentMatchState.p2Sets; 
+            m.played = true;
+
+            if(currentActiveMatch.type === 'ko') {
+                let winner = (m.p1Sets > m.p2Sets) ? m.p1 : m.p2;
+                let loser = (m.p1Sets > m.p2Sets) ? m.p2 : m.p1;
+
+                if(currentActiveMatch.mIdx === 'semi1') {
+                    tournamentData.koMatches.final.p1 = winner;
+                    tournamentData.koMatches.third.p1 = loser;
+                }
+                if(currentActiveMatch.mIdx === 'semi2') {
+                    tournamentData.koMatches.final.p2 = winner;
+                    tournamentData.koMatches.third.p2 = loser;
+                }
+            }
+
+            saveState();
+            renderTournament();
+            closeScoreboard();
+        }
+
+        function saveState() {
+            localStorage.setItem('tt_tournament_v11', JSON.stringify(tournamentData));
+            scheduleDriveSync();
+        }
+    </script>
+</body>
+</html>
